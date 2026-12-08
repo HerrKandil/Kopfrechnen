@@ -165,9 +165,9 @@ const OPS = {
 const icon = op => OPS[op].icon || OPS[op].sym;
 
 /* Jede Aufgabe gibt gleich viele Punkte. Zum Aufsteigen braucht man aber mehrere sichere Reihen:
-   Eine Reihe (bzw. ein Zahlenraum) ist sicher nach 20 richtig gelösten Aufgaben daraus.
-   Mit nur einer sicheren Reihe bleibt man auf Level 1, alle Reihen sicher erlaubt Level 100. */
-const SICHER = 20;
+   Eine Reihe (bzw. ein Zahlenraum) ist sicher nach 10 richtig gelösten Aufgaben daraus.
+   Ohne sichere Reihe geht es bis Level 5, alle Reihen sicher erlaubt Level 100. */
+const SICHER = 10;
 const RANGENAME = {'10':'bis 10','20':'bis 20','100e':'bis 100 (einstellig)','100':'bis 100 (zweistellig)'};
 const unitsOf = op => (op==='add'||op==='sub') ? ['10','20','100e','100'] : ['1','2','3','4','5','6','7','8','9','10'];
 const unitName = (op,u) => op==='mul'||op==='bild' ? `${u}er-Reihe` : op==='div' ? `Geteilt durch ${u}` : `${OPS[op].name} ${RANGENAME[u]}`;
@@ -181,7 +181,8 @@ const sicherList = op => unitsOf(op).filter(u=>masterCount(op,u)>=SICHER);
 const sicherText = (op,n) => { const w = op==='add'||op==='sub' ? 'Stufe' : 'Reihe'; return n===1 ? `einer sicheren ${w}` : `${n} sicheren ${w}n` };
 function capOf(op){
   const n=unitsOf(op).length, k=sicherList(op).length;
-  const cap = k<=1 ? 1 : Math.round(1 + 99*(k-1)/(n-1));
+  // Ohne sichere Reihe geht es bis Level 5, jede sichere Reihe schaltet weitere Level frei
+  const cap = k>=n ? MAXLV : Math.round(5 + 95*k/n);
   return Math.max(cap, (save.floor||{})[op]||1);
 }
 const STAGES = [null,['Gruppen','3 Teller mit je 4 Äpfeln'],['Punktefeld','Punkte in Reihen'],['Bild merken','Bild nur kurz sehen']];
@@ -219,7 +220,7 @@ const weakFor = op => Object.keys(save.weak).filter(k=>{
 /* ---------- Startseite ---------- */
 function home(){
   const op = save.op, xp = xpOf(op), lv = lvlOf(op), max = lv>=MAXLV, cap = capOf(op);
-  const locked = !max && lv>=cap && xp>=START[lv+1]-1;
+  const locked = !max && lv>=cap && xp>=START[lv+1];
   const pct = max ? 100 : Math.min(100, Math.round((xp-START[lv])/(START[lv+1]-START[lv])*100));
   const sl = sicherList(op), nU = unitsOf(op).length;
   const chipSub = u => masterCount(op,u)>=SICHER ? '✓ sicher' : `${masterCount(op,u)}/${SICHER}`;
@@ -551,7 +552,8 @@ function end(){
   const g=G; G=null;
   const lvBefore=lvlOf(g.op), cap=capOf(g.op), old=xpOf(g.op), want=old+g.score;
   const limit = cap>=MAXLV ? Infinity : START[cap+1]-1;
-  save.xpBy[g.op] = Math.max(old, Math.min(want, limit));
+  // Punkte werden immer gespeichert – bei der Sperre zählen sie, sobald eine neue Reihe sicher ist
+  save.xpBy[g.op] = want;
   const blocked = want>limit && g.score>0;
   const lvNow=lvlOf(g.op);
   const rec = g.mode==='sprint' && g.correct>(save.bestBy[g.op]||0); if(rec) save.bestBy[g.op]=g.correct;
