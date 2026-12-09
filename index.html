@@ -166,7 +166,7 @@ const icon = op => OPS[op].icon || OPS[op].sym;
 
 /* Jede Aufgabe gibt gleich viele Punkte. Zum Aufsteigen braucht man aber mehrere sichere Reihen:
    Eine Reihe (bzw. ein Zahlenraum) ist sicher nach 10 richtig gelösten Aufgaben daraus.
-   Ohne sichere Reihe geht es bis Level 5, alle Reihen sicher erlaubt Level 100. */
+   Ohne sichere Reihe geht es bis Level 10, jede sichere Reihe schaltet weitere Level frei. */
 const SICHER = 10;
 const RANGENAME = {'10':'bis 10','20':'bis 20','100e':'bis 100 (einstellig)','100':'bis 100 (zweistellig)'};
 const unitsOf = op => (op==='add'||op==='sub') ? ['10','20','100e','100'] : ['1','2','3','4','5','6','7','8','9','10'];
@@ -178,11 +178,20 @@ function unitOf(t){
 }
 const masterCount = (op,u) => ((save.master[op]||{})[u])||0;
 const sicherList = op => unitsOf(op).filter(u=>masterCount(op,u)>=SICHER);
-const sicherText = (op,n) => { const w = op==='add'||op==='sub' ? 'Stufe' : 'Reihe'; return n===1 ? `einer sicheren ${w}` : `${n} sicheren ${w}n` };
+const sicherText = (op,n) => { const w = op==='add'||op==='sub' ? 'Stufe' : 'Reihe'; return n===0 ? `noch keiner sicheren ${w}` : n===1 ? `einer sicheren ${w}` : `${n} sicheren ${w}n` };
+// Welche Reihe ist am nächsten dran, sicher zu werden? (bevorzugt eine, die gerade ausgewählt ist)
+function nextTip(op){
+  const sel = op==='add'||op==='sub' ? [save.range[op]] : op==='bild' ? [] : rowsOf(op).map(String);
+  const open = unitsOf(op).filter(u=>masterCount(op,u)<SICHER);
+  if(!open.length) return '';
+  const pool = open.filter(u=>sel.includes(u)).length ? open.filter(u=>sel.includes(u)) : open;
+  const u = pool.sort((a,b)=>masterCount(op,b)-masterCount(op,a))[0], n = SICHER-masterCount(op,u);
+  return ` Tipp: Noch <b>${n} richtige</b> ${op==='add'||op==='sub'?'bei':'in der'} <b>${unitName(op,u)}</b>, dann geht es weiter.`;
+}
 function capOf(op){
   const n=unitsOf(op).length, k=sicherList(op).length;
-  // Ohne sichere Reihe geht es bis Level 5, jede sichere Reihe schaltet weitere Level frei
-  const cap = k>=n ? MAXLV : Math.round(5 + 95*k/n);
+  // Ohne sichere Reihe geht es bis Level 10, jede sichere Reihe schaltet weitere Level frei
+  const cap = k>=n ? MAXLV : Math.round(10 + 90*k/n);
   return Math.max(cap, (save.floor||{})[op]||1);
 }
 const STAGES = [null,['Gruppen','3 Teller mit je 4 Äpfeln'],['Punktefeld','Punkte in Reihen'],['Bild merken','Bild nur kurz sehen']];
@@ -248,7 +257,7 @@ function home(){
         <div style="flex:1;min-width:0"><b>${OPS[op].title}: ${rankOf(lv)}</b><div class="note">Level ${lv} von ${MAXLV} · ${xp} Punkte${max?' · Höchstes Level erreicht!':locked?'':` · noch ${START[lv+1]-xp} bis Level ${lv+1}`}</div>
         <div class="xp" style="margin-top:6px"><i style="width:${pct}%"></i></div></div></div>
       <div class="lock ${locked?'on':''}">${locked
-        ? `🔒 <b>Level-Sperre.</b> Mit ${sicherText(op,sl.length)} geht es nur bis Level ${cap}. Übe eine neue ${op==='add'||op==='sub'?'Stufe':'Reihe'}, dann geht es weiter.`
+        ? `🔒 <b>Level-Sperre.</b> Mit ${sicherText(op,sl.length)} geht es nur bis Level ${cap}.${nextTip(op)}`
         : `Sicher: <b>${sl.length} von ${nU}</b>${sl.length?' ('+sl.map(u=>op==='add'||op==='sub'?RANGENAME[u]:u+(op==='div'?'':'er')).join(', ')+')':''} · damit bis Level <b>${cap}</b>`}</div>
       <div class="stats"><div><span class="label">Rekord ${icon(op)}</span><b>${save.bestBy[op]||0}</b></div><div><span class="label">Level ${icon(op)}</span><b>${lv}</b></div><div><span class="label">Übe-Aufgaben</span><b>${weakFor(op).length}</b></div></div>
     </section>
@@ -575,7 +584,7 @@ function end(){
       <div class="note">${date}, ${time} Uhr · ${OPS[g.op].title}: Level ${lvNow} (${rankOf(lvNow)})</div>
     </section>`;
   app.innerHTML = cert + `
-    ${blocked?`<div class="lock on">🔒 <b>Level-Sperre:</b> Du bist auf Level ${lvNow}, dem höchsten Level mit ${sicherText(g.op,sicherList(g.op).length)}. Übe eine neue ${g.op==='add'||g.op==='sub'?'Stufe':'Reihe'}, dann sammelst du wieder Punkte fürs Level.</div>`:''}
+    ${blocked?`<div class="lock on">🔒 <b>Level-Sperre:</b> Du bist auf Level ${lvNow}, dem höchsten Level mit ${sicherText(g.op,sicherList(g.op).length)}. Deine Punkte bleiben gespeichert.${nextTip(g.op)}</div>`:''}
     ${rec||lvUp?`<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">${rec?'<span class="new">Neuer Rekord!</span>':''}${lvUp?`<span class="new">Aufgestiegen: ${OPS[g.op].title} Level ${lvNow}${lvNow-lvBefore>1?` (+${lvNow-lvBefore})`:''} · ${rankOf(lvNow)}</span>`:''}</div>`:''}
     <section class="panel"><div class="stats">
       <div><span class="label">Punkte</span><b>${g.score}</b></div>
